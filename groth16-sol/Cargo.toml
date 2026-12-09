@@ -3,13 +3,15 @@ name = "taceo-groth16-sol"
 version = "0.4.5"
 edition.workspace = true
 rust-version.workspace = true
-description = "Generation of Solidity verifiers for Groth16 zkSNARKs, based on the Groth16 verifier template from gnark."
+description = "Generation of Solidity verifiers for BN254 and BLS12-381 Groth16 zkSNARKs."
 readme = "./README.md"
 homepage.workspace = true
 repository.workspace = true
 license.workspace = true
 keywords = ["Groth16", "Solidity", "verifier", "zkSNARKs"]
-exclude = ["/data"]
+# Keep only the fixtures needed by packaged Rust tests. The fixture freshness
+# test reads evm-tests, so it stays in the repository checkout.
+exclude = ["/data", "/evm-tests", "/tests/evm_fixtures.rs"]
 
 [[bin]]
 name = "groth16-sol-utils"
@@ -18,6 +20,7 @@ required-features = ["bin"]
 
 [dependencies]
 alloy-primitives.workspace = true
+ark-bls12-381 = { workspace = true, optional = true }
 ark-bn254.workspace = true
 ark-ec.workspace = true
 ark-ff.workspace = true
@@ -25,18 +28,19 @@ ark-groth16.workspace = true
 askama = { version = "0.16.1", optional = true }
 circom-types = { package = "taceo-circom-types", path = "../circom-types", version = "0.3.4", default-features = false, features = ["bn254", "groth16", "proof", "public-input", "verification-key"], optional = true }
 clap = { workspace = true, features = ["derive"], optional = true }
-eyre.workspace = true
+eyre = { workspace = true, optional = true }
 ruint = { workspace = true, features = ["ark-ff-06"] }
 serde_json = { workspace = true, optional = true }
 
 [dev-dependencies]
-circom-types = { package = "taceo-circom-types", path = "../circom-types", version = "0.3.4" }
+circom-types = { package = "taceo-circom-types", path = "../circom-types", version = "0.3.4", features = ["bls12-381"] }
 rand.workspace = true
 serde_json.workspace = true
 
 [features]
 default = ["template"]
-bin = ["dep:circom-types", "dep:clap", "dep:serde_json", "template"]
+bin = ["dep:circom-types", "dep:clap", "dep:eyre", "dep:serde_json", "template", "bls12-381"]
+bls12-381 = ["dep:ark-bls12-381", "circom-types?/bls12-381"]
 template = ["dep:askama"]
 
 [lints]

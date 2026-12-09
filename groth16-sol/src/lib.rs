@@ -1,6 +1,6 @@
 //! # Groth16 Solidity generator
 //!
-//! A crate for generating Solidity verifier contracts for BN254 Groth16 proofs.
+//! A crate for generating Solidity verifier contracts for BN254 and BLS12-381 Groth16 proofs.
 //! This crate uses the `askama` templating engine to render Solidity code based on
 //! the provided verifying key and configuration options.
 //!
@@ -40,13 +40,48 @@
 //! let compressed_proof = taceo_groth16_sol::prepare_compressed_proof(&proof);
 //! let uncompressed_proof = taceo_groth16_sol::prepare_uncompressed_proof(&proof);
 //! ```
+//! ## BLS12-381 verifier and proof
+//! Enable the `bls12-381` feature for the EIP-2537 verifier and its 512-byte
+//! uncompressed proof encoder.
+//! ```rust,no_run
+//! # #[cfg(not(all(feature = "bls12-381", feature = "template")))]
+//! # fn main() {}
+//! # #[cfg(all(feature = "bls12-381", feature = "template"))]
+//! # fn main() -> Result<(), Box<dyn std::error::Error>> {
+//! # fn load_verification_key() -> ark_groth16::VerifyingKey<ark_bls12_381::Bls12_381> { todo!() }
+//! # fn load_proof() -> ark_groth16::Proof<ark_bls12_381::Bls12_381> { todo!() }
+//! use taceo_groth16_sol::{
+//!     askama::Template, Bls12_381SolidityVerifierContext, SolidityVerifierConfig,
+//!     prepare_uncompressed_bls12_381_proof,
+//! };
+//! let vk = load_verification_key();
+//! let proof = load_proof();
+//! let contract = Bls12_381SolidityVerifierContext::new(&vk, SolidityVerifierConfig::default())?;
+//! let solidity = contract.render()?;
+//! let bytes: [u8; 512] = prepare_uncompressed_bls12_381_proof(&proof);
+//! # let _ = (solidity, bytes);
+//! # Ok(())
+//! # }
+//! ```
 #![deny(missing_docs)]
+
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+mod readme_examples {}
 
 use alloy_primitives::U256;
 use ark_bn254::{Fq, G1Affine, G2Affine};
 use ark_ec::AffineRepr;
 use ark_ff::Field;
 use ark_groth16::Proof;
+
+#[cfg(feature = "bls12-381")]
+mod bls12_381;
+
+#[cfg(feature = "bls12-381")]
+pub use bls12_381::prepare_uncompressed_bls12_381_proof;
+#[cfg(all(feature = "bls12-381", feature = "template"))]
+pub use bls12_381::{Bls12_381SolidityVerifierContext, InvalidBls12_381VerifyingKey};
 
 /// Re-export askama for users of this crate
 #[cfg(feature = "template")]
@@ -78,9 +113,11 @@ mod template {
     ///
     /// Parameters:
     /// - `pragma_version`: The Solidity pragma version to use in the generated contract. Default is "^0.8.0".
+    ///   The BLS12-381 template additionally enforces Solidity 0.8.13 or newer.
     #[derive(Debug, Clone, PartialEq, Eq, Hash)]
     pub struct SolidityVerifierConfig {
         /// The Solidity pragma version to use in the generated contract. Default is "^0.8.0".
+        /// The BLS12-381 template additionally enforces Solidity 0.8.13 or newer.
         pub pragma_version: String,
     }
 
@@ -97,8 +134,8 @@ mod template {
         use askama::Template;
         use circom_types::groth16::VerificationKey;
 
-        const TEST_VK_BN254: &str = include_str!("../data/test_verification_key.json");
-        const TEST_GNARK_OUTPUT: &str = include_str!("../data/gnark_output.txt");
+        const TEST_VK_BN254: &str = include_str!("../testdata/bn254/test_verification_key.json");
+        const TEST_GNARK_OUTPUT: &str = include_str!("../testdata/bn254/gnark_output.txt");
 
         #[test]
         fn test() {
