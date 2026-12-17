@@ -38,6 +38,9 @@ jobs:
         run: cargo fmt --all -- --check
       - name: Clippy
         run: cargo clippy --workspace --all-targets -- -D warnings
+      # Feature-gated code (BLS12-381, bins, tests with required-features) only builds here.
+      - name: Clippy (all features)
+        run: cargo clippy --workspace --all-targets --all-features -- -D warnings
       - name: Build documentation
         run: cargo doc --workspace --no-deps --document-private-items
 
@@ -53,6 +56,19 @@ jobs:
       - name: Unit & Integration Tests
         run: cargo test --workspace --profile ci-dev --all-features
 
+  evm:
+    name: Generated verifiers on Prague EVM
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: foundry-rs/foundry-toolchain@dba66c27052e63476d886f22216e119ba7e615bf # v1.9.2
+      - name: Check Solidity formatting
+        working-directory: groth16-sol/evm-tests
+        run: forge fmt --check
+      # The Rust test `evm_fixtures` (run by the test job) keeps these Solidity fixtures current.
+      - name: Verify real proofs and rejection cases
+        run: forge test --root groth16-sol/evm-tests --evm-version prague
+
   wasm:
     name: Wasm without parallel
     runs-on: ubuntu-latest
@@ -67,22 +83,24 @@ jobs:
         run: >-
           cargo check --target wasm32-unknown-unknown
           -p taceo-groth16 -p taceo-circom-types --no-default-features
-          --features taceo-circom-types/bn254,taceo-circom-types/full-groth16
+          --features taceo-circom-types/bn254,taceo-circom-types/bls12-381,taceo-circom-types/full-groth16
 
   # Aggregator job — make this the single required check in branch protection.
   ci-success:
     name: CI success
     if: always()
     runs-on: ubuntu-latest
-    needs: [lint, test, wasm]
+    needs: [lint, test, evm, wasm]
     steps:
       - name: Verify all jobs succeeded
         run: |
           if [[ "${{ needs.lint.result }}" != "success" \
              || "${{ needs.test.result }}" != "success" \
+             || "${{ needs.evm.result }}" != "success" \
              || "${{ needs.wasm.result }}" != "success" ]]; then
             echo "lint: ${{ needs.lint.result }}"
             echo "test: ${{ needs.test.result }}"
+            echo "evm: ${{ needs.evm.result }}"
             echo "wasm: ${{ needs.wasm.result }}"
             exit 1
           fi
