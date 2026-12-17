@@ -9,7 +9,7 @@ homepage.workspace = true
 repository.workspace = true
 license.workspace = true
 keywords = ["circom", "groth16", "plonk", "zero-knowledge", "zk"]
-exclude = ["/kats", "CHANGELOG.md"]
+exclude = ["/kats", "!/kats/groth16/*/circuit.zkey", "CHANGELOG.md"]
 
 [package.metadata.cargo-all-features]
 skip_feature_sets = [
@@ -46,8 +46,10 @@ tracing = { workspace = true }
 tracing-subscriber = { workspace = true, features = ["env-filter"], optional = true }
 
 [features]
-default = ["bn254", "full-groth16", "parallel"]
-bin = ["bn254", "dep:clap", "dep:eyre", "dep:tracing-subscriber", "groth16", "zkey"]
+# BLS12-381 is the default curve. BN254 should be treated as insecure (Ethereum Foundation
+# advisory, 2026-12-06); enable `bn254` only for existing deployments.
+default = ["bls12-381", "full-groth16", "parallel"]
+bin = ["bls12-381", "bn254", "dep:clap", "dep:eyre", "dep:tracing-subscriber", "groth16", "zkey"]
 bls12-381 = ["ark-serde-compat/bls12-381", "dep:ark-bls12-381"]
 bn254 = ["ark-serde-compat/bn254", "dep:ark-bn254"]
 full = ["bls12-381", "bn254", "full-groth16", "full-plonk"]
