@@ -5,7 +5,7 @@
 //! Currently, it supports circuits defined using Circom.
 #![deny(missing_docs)]
 
-#[cfg(feature = "circom")]
+#[cfg(feature = "circom-prover")]
 pub mod circom;
 
 /// Errors that can occur during Groth16 proof generation and verification.

@@ -5,6 +5,8 @@ edition.workspace = true
 rust-version.workspace = true
 description = "A collection of utilities for generating witnesses and proofs for Groth16 circuits. Supports Circom circuits for now."
 readme = "./README.md"
+# The integration tests read fixtures from circom-types/kats, which are not packaged.
+exclude = ["/tests"]
 homepage.workspace = true
 repository.workspace = true
 license.workspace = true
@@ -17,16 +19,16 @@ skip_feature_sets = [
 max_combination_size = 2
 
 [dependencies]
-ark-bn254 = { workspace = true }
+ark-bn254 = { workspace = true, optional = true }
+ark-ec = { workspace = true }
 ark-ff = { workspace = true }
 ark-groth16 = { workspace = true }
 ark-serialize = { workspace = true, optional = true }
-circom-types = { package = "taceo-circom-types", path = "../circom-types", version = "0.3.4", default-features = false, features = ["bn254", "groth16", "zkey"] }
+circom-types = { package = "taceo-circom-types", path = "../circom-types", version = "0.3.4", default-features = false, features = ["groth16", "zkey"] }
 circom-witness-rs = { workspace = true, optional = true }
 eyre = { workspace = true }
 groth16 = { package = "taceo-groth16", path = "../groth16", version = "0.2.3", default-features = false }
 hex = { workspace = true, optional = true }
-postcard = { workspace = true, optional = true }
 rand = { workspace = true }
 reqwest = { workspace = true, optional = true }
 ruint = { workspace = true, optional = true }
@@ -34,12 +36,30 @@ sha2 = { workspace = true, optional = true }
 thiserror = { workspace = true }
 
 [features]
-default = ["circom", "parallel"]
-circom = ["dep:ark-serialize", "dep:circom-witness-rs", "dep:hex", "dep:postcard", "dep:ruint", "dep:sha2"]
-full = ["circom"]
+default = ["circom-prover", "parallel"]
+# Curve-generic Circom Groth16 prover (`CircomGroth16Prover`), without witness extension.
+circom-prover = ["dep:ark-serialize", "dep:hex", "dep:sha2"]
+full = ["witness-extension"]
 parallel = ["groth16/parallel", "circom-types/parallel"]
-reqwest = ["dep:reqwest"]
-reqwest-blocking = ["reqwest/blocking"]
+# Download the `.zkey` (and, with `witness-extension`, the graph) from URLs. Implies `circom-prover`.
+reqwest = ["circom-prover", "dep:reqwest"]
+reqwest-blocking = ["reqwest", "reqwest/blocking"]
+# Witness extension (`CircomGroth16Material`) via circom-witness-rs. Implies `circom-prover`.
+# BN254 only, until circom-witness-rs has a release with BLS12-381 support.
+witness-extension = ["circom-prover", "dep:ark-bn254", "dep:circom-witness-rs", "dep:ruint"]
+
+[[test]]
+name = "circom_prover"
+required-features = ["circom-prover"]
+
+[[test]]
+name = "circom_material"
+required-features = ["witness-extension"]
+
+[dev-dependencies]
+ark-bls12-381 = { workspace = true }
+ark-bn254 = { workspace = true }
+circom-types = { package = "taceo-circom-types", path = "../circom-types", default-features = false, features = ["bls12-381", "bn254", "groth16", "witness", "zkey"] }
 
 [lints]
 workspace = true

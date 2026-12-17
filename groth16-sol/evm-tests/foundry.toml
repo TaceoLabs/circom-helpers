@@ -1,0 +1,9 @@
+[profile.default]
+src = "src"
+test = "test"
+solc = "0.8.30"
+evm_version = "prague"
+
+[fmt]
+# Rendered from the gnark-derived BN254 template, which is not formatted for forge fmt.
+ignore = ["src/BnVerifier.sol"]
