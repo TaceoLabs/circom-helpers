@@ -1,90 +1,122 @@
 # Groth16 Solidity generator
 
-A crate for generating Solidity verifier contracts for BN254 Groth16 proofs.
-This crate uses the `askama` templating engine to render Solidity code based on
-the provided verifying key and configuration options.
+Generate Solidity Groth16 verifiers and proof arguments for BN254 or BLS12-381.
+The BN254 verifier uses the existing gnark-based template and supports compressed
+and uncompressed proofs. The separate BLS12-381 verifier uses the
+[EIP-2537](https://eips.ethereum.org/EIPS/eip-2537) precompiles, so its chain must support
+them (Prague or later). It accepts uncompressed proofs only, either EIP-2537-padded
+(512 bytes) or packed (384 bytes).
 
-The solidity contract is based on the [Groth16 verifier implementation from
-gnark](https://github.com/Consensys/gnark/blob/9c9cf0deb462ea302af36872669457c36da0f160/backend/groth16/bn254/solidity.go),
-with minor modifications to be compatible with the [askama](docs.rs/askama) crate.
+BN254 is supported for existing deployments; see the
+[security note](https://github.com/TaceoLabs/circom-helpers#security-note-bn254).
 
-## Example usage
-Generation of the Solidity verifier contract can be done as follows and requires the `template` feature to be enabled, which it is by default.
-If the features is enabled, the crate also re-exports `askama` for convenience.
+## Rust API
+
+The `template` and `bls12-381` features are enabled by default. The BN254
+generator and proof encoder are always available.
+
+```toml
+taceo-groth16-sol = "0.5"
+```
+
 ```rust,no_run
-#[cfg(feature = "template")]
-{
-    let config = SolidityVerifierConfig::default();
-    let vk : ark_groth16::VerifyingKey<ark_bn254::Bn254> = load_verification_key();
-    let contract = SolidityVerifierContext {
-        vk,
-        config,
-    };
-    let rendered = contract.render().unwrap();
-    println!("{}", rendered);
-    // You can also write the rendered contract to a file, see askama documentation for details
-    let mut file = std::fs::File::create("Verifier.sol").unwrap();
-    contract.write_into(&mut file).unwrap();
-}
+# #[cfg(not(all(feature = "bls12-381", feature = "template")))]
+# fn main() {}
+# #[cfg(all(feature = "bls12-381", feature = "template"))]
+# fn main() -> Result<(), Box<dyn std::error::Error>> {
+# fn load_verifying_key() -> ark_groth16::VerifyingKey<ark_bls12_381::Bls12_381> { todo!() }
+# fn load_proof() -> ark_groth16::Proof<ark_bls12_381::Bls12_381> { todo!() }
+use ark_bls12_381::Bls12_381;
+use ark_groth16::{Proof, VerifyingKey};
+use taceo_groth16_sol::{
+    askama::Template, Bls12_381SolidityVerifierContext,
+    SolidityVerifierConfig, prepare_packed_bls12_381_proof,
+    prepare_uncompressed_bls12_381_proof,
+};
+
+let vk: VerifyingKey<Bls12_381> = load_verifying_key();
+let proof: Proof<Bls12_381> = load_proof();
+let contract = Bls12_381SolidityVerifierContext::new(
+    &vk,
+    SolidityVerifierConfig::default(),
+)?;
+let solidity: String = contract.render()?;
+let proof_bytes: [u8; 512] = prepare_uncompressed_bls12_381_proof(&proof);
+// Or, for `verifyPackedProof`:
+let packed_bytes: [u8; 384] = prepare_packed_bls12_381_proof(&proof);
+# Ok(())
+# }
 ```
-## Preparing proofs
-The crate also provides utility functions to prepare Groth16 proofs for verification in the generated contract.
-The proofs can be prepared in either compressed or uncompressed format, depending on the specific deployment of the verifier contract.
-See <https://2π.com/23/bn254-compression> for explanation of the point compression scheme used and explanation of the gas tradeoffs.
-```rust,no_run
-let proof: ark_groth16::Proof<ark_bn254::Bn254> = load_proof();
-let compressed_proof = taceo_groth16_sol::prepare_compressed_proof(&proof);
-let uncompressed_proof = taceo_groth16_sol::prepare_uncompressed_proof(&proof);
-```
 
-## Binary
-We provide an accompanying CLI that packages the functionality of this library crate.
+For BN254, render a `SolidityVerifierContext { vk, config }` and encode proofs with
+`prepare_compressed_proof` or `prepare_uncompressed_proof`.
 
-The CLI enables you to:
+## BLS12-381 verifier ABI
 
-- **Extract a Solidity verifier contract** from a Circom verification key.
-- **Generate Solidity-compatible calldata** for `verifyProof` and `verifyCompressedProof` methods, using a proof and corresponding public inputs.
+The generated contract has two functions that differ only in the proof layout:
+`verifyProof(bytes calldata proof, uint256[] calldata input)` and
+`verifyPackedProof(bytes calldata proof, uint256[] calldata input)`.
+`input` must contain exactly `gamma_abc_g1.len() - 1` values, in `IC[1]`, `IC[2]`, …
+order, each smaller than the BLS12-381 scalar-field modulus. A valid proof returns
+normally; a well-formed invalid proof, or a proof of the wrong length, reverts with
+`ProofInvalid()`. A malformed point, missing precompile, or precompile call without
+enough gas may revert with `PrecompileCallFailed()`.
 
-### Usage
+`verifyProof` takes a **512-byte** proof in the EIP-2537 layout: each Fp value is 64
+big-endian bytes with 16 leading zero bytes, G2 coefficients are ordered **c0 then
+c1**, and a point at infinity is all zeroes.
 
-Use the CLI by invoking its subcommands:
+| Byte range | Point component | Size |
+| --- | --- | ---: |
+| 0–127 | A: G1 x, y | 128 |
+| 128–383 | B: G2 x.c0, x.c1, y.c0, y.c1 | 256 |
+| 384–511 | C: G1 x, y | 128 |
 
-#### ExtractVerifier
+`verifyPackedProof` takes a **384-byte** proof with the same eight Fp values in the
+same order, each as 48 bytes without the padding. It sends 17% fewer bytes, but on
+Ethereum L1 it costs about 200 gas more per call, since zero bytes are cheap calldata
+and the verifier pads them back in memory. Use it where every calldata byte costs the
+same.
 
-Generates a Solidity verifier contract from a Circom verification key.
+gnark's raw G2 proof uses c1 then c0; converting such a proof also requires swapping
+each Fp2 coefficient pair.
+
+On a three-input key, verifying costs about 210,000 gas on BLS12-381 against 201,000 for
+BN254 (uncompressed), and the BLS12-381 verifier is about 460,000 gas cheaper to deploy.
+
+## CLI
+
+Build with `--features bin`. Each command reads the curve from the `"curve"` label of its
+snarkjs input file. An explicit `--curve` must match any label present. With `extract-verifier`,
+it also selects the curve for an unlabeled verification key, such as one written by
+`taceo-circom-types`. BN254 inputs print a security warning.
 
 ```sh
-groth16-sol-utils extract-verifier --vk <VERIFICATION_KEY_FILE> [--output <OUTPUT_SOL_FILE>] [--pragma-version <VERSION>]
+cargo build -p taceo-groth16-sol --features bin --bin groth16-sol-utils
+
+groth16-sol-utils extract-verifier \
+  --vk verification_key.json --pragma-version '^0.8.13' --output Verifier.sol
+
+groth16-sol-utils generate-call \
+  --proof circom.proof --public public.json --output call.txt
 ```
-- `--vk`         Path to the Circom verification key JSON file.
-- `--output`     Path to save the generated Solidity verifier. If omitted, writes to stdout.
-- `--pragma-version`   Specify the pragma version (`^0.8.0` by default).
 
-#### GenerateCall
+`generate-call` writes the two function arguments as text, separated by a comma:
 
-Produces calldata for verifying proofs with the generated Solidity contract.
+| Curve | Output example | Solidity call |
+| --- | --- | --- |
+| BLS12-381 | `0x<1024 hex digits>,[33]` | `verifyProof(bytes,uint256[])` |
+| BLS12-381, `--packed` | `0x<768 hex digits>,[33]` | `verifyPackedProof(bytes,uint256[])` |
+| BN254, default compressed | `[<4 decimal uint256 values>],[33]` | `verifyCompressedProof(uint256[4],uint256[N])` |
+| BN254, `--uncompressed` | `[<8 decimal uint256 values>],[33]` | `verifyProof(uint256[8],uint256[N])` |
+
+## Tests
 
 ```sh
-groth16-sol-utils generate-call --proof <PROOF_FILE> --public <PUBLIC_FILE> [--output <OUTPUT_FILE>] [--uncompressed]
-```
-- `--proof`      Path to the Circom proof file.
-- `--public`     Path to the Circom public inputs file.
-- `--output`     Path to save calldata. If omitted, writes to stdout.
-- `--uncompressed`  If set, uses uncompressed elliptic curve points (default is compressed; use uncompressed for compatibility where required).
-
-#### Example commands
-
-Extract a verifier with the default pragma version and output to `Verifier.sol`:
-```sh
-groth16-sol-utils extract-verifier --vk verification_key.json --output Verifier.sol
+cargo test -p taceo-groth16-sol --all-features
+cd groth16-sol/evm-tests && forge test --evm-version prague
 ```
 
-Generate calldata for `verifyProof` using compressed points:
-```sh
-groth16-sol-utils generate-call --proof proof.json --public public.json
-```
-
-Generate calldata for `verifyProof` using uncompressed points:
-```sh
-groth16-sol-utils generate-call --proof proof.json --public public.json --uncompressed
-```
+The Solidity fixtures in `evm-tests/` are generated by the `evm_fixtures` test, which
+fails if they are stale. Regenerate them with
+`UPDATE_EVM_FIXTURES=1 cargo test -p taceo-groth16-sol --all-features --test evm_fixtures`.
