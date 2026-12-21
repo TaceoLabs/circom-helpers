@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+## [0.5.0](https://github.com/TaceoLabs/circom-helpers/compare/taceo-groth16-sol-v0.4.5...taceo-groth16-sol-v0.5.0)
+
+### ⛰️ Features
+
+
+- *(groth16-sol)* [**breaking**] Add a BLS12-381 verifier and make it the default - ([2809bf6](https://github.com/TaceoLabs/circom-helpers/commit/2809bf6d188011c67e0e7c4f93788b54fea51e68))
+
+### ⚙️ Miscellaneous Tasks
+
+
+- *(clippy)* Enabled prod level clippy lints ([#117](https://github.com/TaceoLabs/circom-helpers/pull/117)) - ([4de9c6d](https://github.com/TaceoLabs/circom-helpers/commit/4de9c6d70eb5ffc9b57663e2642ae4f93e78dd56))
+
+
 ## [0.4.5](https://github.com/TaceoLabs/circom-helpers/compare/taceo-groth16-sol-v0.4.4...taceo-groth16-sol-v0.4.5)
 
 ### ⚙️ Miscellaneous Tasks
