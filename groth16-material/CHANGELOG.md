@@ -2,6 +2,19 @@
 
 ## [Unreleased]
 
+## [0.5.0](https://github.com/TaceoLabs/circom-helpers/compare/taceo-groth16-material-v0.4.4...taceo-groth16-material-v0.5.0)
+
+### ⛰️ Features
+
+
+- *(groth16-material)* [**breaking**] Add a curve-generic prover, make witness extension opt-in - ([bb50aaa](https://github.com/TaceoLabs/circom-helpers/commit/bb50aaa8e472afd8c96a64b00b16819592be520b))
+
+### ⚙️ Miscellaneous Tasks
+
+
+- *(clippy)* Enabled prod level clippy lints ([#117](https://github.com/TaceoLabs/circom-helpers/pull/117)) - ([4de9c6d](https://github.com/TaceoLabs/circom-helpers/commit/4de9c6d70eb5ffc9b57663e2642ae4f93e78dd56))
+
+
 ## [0.4.4](https://github.com/TaceoLabs/circom-helpers/compare/taceo-groth16-material-v0.4.3...taceo-groth16-material-v0.4.4)
 
 ### 🐛 Bug Fixes
